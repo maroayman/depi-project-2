@@ -1,0 +1,39 @@
+- name: Install dependencies (Go + SQLite)
+  yum:
+    name:
+      - golang
+      - sqlite
+    state: present
+
+- name: Create app directory
+  file:
+    path: /opt/noteapp
+    state: directory
+    owner: ec2-user
+
+- name: Copy main.go to node
+  copy:
+    src: main.go
+    dest: /opt/noteapp/main.go
+    owner: ec2-user
+
+- name: Build Go app
+  shell: |
+    go build -o noteapp main.go
+  args:
+    chdir: /opt/noteapp
+
+- name: Start the Go app with nohup
+  shell: |
+    nohup ./noteapp > app.out 2>&1 &
+  args:
+    chdir: /opt/noteapp
+
+- name: Wait a few seconds for app startup
+  pause:
+    seconds: 2
+
+- name: Backup notes.db to /mnt/backup
+  shell: |
+    cp /opt/noteapp/notes.db /mnt/backup/notes-$(date +%F_%H-%M-%S).db
+  when: ansible_date_time is defined

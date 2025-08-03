@@ -1,0 +1,5 @@
+- name: Deploy Go Note-Taking App
+  hosts: node
+  become: true
+  roles:
+    - noteapp

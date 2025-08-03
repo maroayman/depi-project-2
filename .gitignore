@@ -1,0 +1,4 @@
+node-key.pem
+*.db
+*.log
+*.out
