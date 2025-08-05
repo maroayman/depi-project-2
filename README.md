@@ -1,139 +1,105 @@
-# 📝 Go Note-Taking App with Ansible Deployment and EBS Backup
+# NoteApp Deployment with Ansible on AWS EC2
 
-This project automates the deployment of a simple Go-based note-taking web application using **Ansible**, with data persistence in **SQLite** and automatic backups to an attached **EBS volume** on AWS EC2.
+This project automates the deployment of a simple Go-based note-taking web application on an AWS EC2 instance using Ansible. It also sets up automatic daily backups for the app's SQLite database.
 
----
+## Features
 
-## 🚀 Project Overview
+- Deploys a Go web application to a remote EC2 instance  
+- Installs Go and required packages using Ansible  
+- Copies source code from controller to the node  
+- Builds and runs the application using `nohup`  
+- Sets up a mounted volume for database backups  
+- Configures a daily cron job to back up the SQLite database  
 
-- **EC2 #1** (Controller):
-  - Hosts Ansible
-  - Connects to node over private IP
-  - Pushes code, compiles, and runs Go app remotely
+## Prerequisites
 
-- **EC2 #2** (Node):
-  - Runs the Go app
-  - Stores notes in `notes.db` (SQLite)
-  - Has EBS volume attached at `/mnt/backup` for backups
+- AWS EC2 instances:
+  - **Controller**: With Ansible installed
+  - **Node**: Target instance to deploy the app
+- Security group allowing HTTP (port 80) access
+- Ansible installed on the controller instance
+- SSH access between controller and node (e.g., via PEM key)
+- Go source code located in `app/` directory
 
----
-
-## ⚙️ Features
-
-- Web-based note-taking app in Go
-- SQLite database for local storage
-- Ansible playbook to deploy and manage app remotely
-- Automated backup of database to EBS volume
-- Optional: systemd service to keep app running on boot
-
----
-
-## 🧱 File Structure
+## Project Structure
 
 ```
-go-noteapp-ansible/
-├── README.md
-├── inventory.ini                # Ansible inventory (private IP of node)
-├── deploy-noteapp.yml          # Main playbook
-├── main.go                     # Go note app source
-├── node-key.pem                # SSH key for EC2 #2 (add to .gitignore)
-├── .gitignore
-└── roles/
-    └── noteapp/
-        └── tasks/
-            └── main.yml        # Ansible role tasks
+noteapp/
+├── app/                     # Go app source code
+│   ├── main.go
+│   ├── go.mod
+│   └── go.sum
+├── inventory.ini            # Ansible inventory (private or public IP)
+├── deploy-noteapp.yml       # Main playbook that calls the role
+├── roles/
+│   └── noteapp/
+│       ├── tasks/
+│       │   └── main.yml     # Contains all tasks: install, build, run, backup
+│       ├── files/           # Optional
+│       └── templates/       # Optional
 ```
 
----
+## How to Deploy
 
-## ✅ Prerequisites
+1. SSH into your **controller** instance.
 
-1. AWS Free Tier account
-2. Two EC2 instances:
-   - **Controller (EC2 #1)**: Amazon Linux, with Ansible installed
-   - **Node (EC2 #2)**: Amazon Linux, Go + SQLite installed
-3. An attached and mounted EBS volume at `/mnt/backup` on EC2 #2
-4. Security group allowing ports **22** and **80**
-5. SSH key (e.g. `node-key.pem`) with access to EC2 #2
+2. Make sure the `inventory.ini` contains the node’s IP (private or public):
 
----
+   ```ini
+   [web]
+   172.31.x.x ansible_user=ec2-user ansible_ssh_private_key_file=~/.ssh/key.pem
+   ```
 
-## 📋 Example Inventory File
+3. Run the Ansible playbook:
 
-```ini
-[node]
-10.0.0.23 ansible_user=ec2-user ansible_ssh_private_key_file=./node-key.pem
-```
+   ```bash
+   ansible-playbook -i inventory.ini deploy-noteapp.yml
+   ```
 
----
+## Application Access
 
-## ▶️ Running the Playbook
+- Open your browser and go to:
+  
+  ```
+  http://<node-public-ip>
+  ```
 
-On EC2 #1 (controller), clone this repo and run:
+- The Go app should be running on port 80.
 
-```bash
-ansible-playbook -i inventory.ini deploy-noteapp.yml
-```
+- Confirm with:
 
-This will:
+  ```bash
+  sudo lsof -i :80
+  ```
 
-- Copy the Go app to the node
-- Compile it remotely
-- Start it in the background or as a service
-- Create a timestamped backup of `notes.db` to `/mnt/backup`
+## Backup System
 
----
+- A mounted volume (e.g., `/mnt/backup`) is used to store database backups.
 
-## 🌐 Access the App
+- A cron job is added to run daily at 1:00 AM:
 
-Open in browser:
+  ```bash
+  cp /home/ec2-user/noteapp/notes.db /mnt/backup/notes_$(date +\%F).db
+  ```
 
-```
-http://<EC2_2_PUBLIC_IP>
-```
+- Check that the cron job was registered:
 
----
+  ```bash
+  crontab -l
+  ```
 
-## 🔄 Systemd Service (Optional)
+- To manually verify backups:
 
-If enabled, the app is installed as a service:
+  ```bash
+  ls /mnt/backup
+  ```
 
-```bash
-sudo systemctl status noteapp
-```
+## Notes
 
-To enable/start manually:
+- Make sure Go is installed and accessible via PATH on the remote instance.
+- Ensure the backup disk (e.g., `/dev/xvdb`) is formatted and mounted on `/mnt/backup`.
+- You can customize `app_dir` by editing the variable in your playbook or role.
 
-```bash
-sudo systemctl enable noteapp
-sudo systemctl start noteapp
-```
+## License
 
----
-
-## 🧩 Bonus: Backup Details
-
-Every time the playbook runs, it saves a snapshot of `notes.db` like:
-
-```
-/mnt/backup/notes-2025-08-02_01-23-45.db
-```
-
-You can add a cron job in the future for scheduled backups.
-
----
-
-## 🔐 .gitignore Sample
-
-```gitignore
-node-key.pem
-*.db
-*.log
-*.out
-```
-
----
-
-## 📜 License
-
-MIT
+MIT License (optional)
