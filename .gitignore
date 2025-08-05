@@ -1,4 +1,4 @@
-node-key.pem
+*.pem
 *.db
 *.log
 *.out

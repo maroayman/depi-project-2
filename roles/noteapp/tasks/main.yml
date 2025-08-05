@@ -1,39 +1,69 @@
-- name: Install dependencies (Go + SQLite)
+- name: Ensure Go is installed
   yum:
-    name:
-      - golang
-      - sqlite
+    name: golang
     state: present
 
-- name: Create app directory
+- name: Ensure cronie is installed
+  yum:
+    name: cronie
+    state: present
+
+- name: Ensure cron service is running and enabled
+  service:
+    name: crond
+    state: started
+    enabled: true
+
+- name: Ensure app directory exists
   file:
-    path: /opt/noteapp
+    path: "{{ app_dir }}"
     state: directory
     owner: ec2-user
+    group: ec2-user
+    mode: '0755'
 
-- name: Copy main.go to node
+- name: Upload Go app source
   copy:
-    src: main.go
-    dest: /opt/noteapp/main.go
+    src: ./app/
+    dest: "{{ app_dir }}/"
     owner: ec2-user
+    group: ec2-user
+    mode: '0644'
 
-- name: Build Go app
-  shell: |
-    go build -o noteapp main.go
+- name: Initialize Go module
+  command: go mod init noteapp
   args:
-    chdir: /opt/noteapp
+    chdir: "{{ app_dir }}"
+  register: mod_init
+  failed_when: false
+  changed_when: mod_init.rc == 0
 
-- name: Start the Go app with nohup
-  shell: |
-    nohup ./noteapp > app.out 2>&1 &
+- name: Download dependencies
+  command: go mod tidy
   args:
-    chdir: /opt/noteapp
+    chdir: "{{ app_dir }}"
 
-- name: Wait a few seconds for app startup
-  pause:
-    seconds: 2
+- name: Compile Go app
+  command: go build -o noteapp main.go
+  args:
+    chdir: "{{ app_dir }}"
 
-- name: Backup notes.db to /mnt/backup
-  shell: |
-    cp /opt/noteapp/notes.db /mnt/backup/notes-$(date +%F_%H-%M-%S).db
-  when: ansible_date_time is defined
+- name: Run app in background using nohup
+  shell: nohup ./noteapp > app.log 2>&1 &
+  args:
+    chdir: "{{ app_dir }}"
+
+- name: Ensure backup folder exists
+  file:
+    path: /mnt/backup
+    state: directory
+    owner: ec2-user
+    group: ec2-user
+    mode: '0755'
+
+- name: Add daily SQLite backup cron job
+  cron:
+    name: "Daily SQLite Backup"
+    job: "cp {{ app_dir }}/notes.db /mnt/backup/notes_$(date +\\%F).db"
+    minute: "0"
+    hour: "1"
